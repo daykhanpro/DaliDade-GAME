@@ -64,9 +64,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Shadow
@@ -453,9 +451,13 @@ private fun DrawScope.drawFighter(f: Fighter, img: ImageBitmap, s: Float, ground
     )
     val breathe = if (f.st == St.Stand && f.y <= 0f && abs(f.vx) < 20f && !f.guard && !f.crouch)
         1f + 0.014f * sin(f.anim * 5f) else 1f
+    // ýeňiş kadrlarynda tagtadaky ýazgy tersine bolmasyn diýip aýna ýasamaýarys
+    val flip = if (f.st == St.Win) 1f else f.face.toFloat()
+    // urgy degende ak reňk ýerine ýuwaşja yza serpilýär
+    val recoil = -f.face * f.flash * 90f * s
     withTransform({
-        translate(px, feet + 2f * dsc)
-        scale(f.face.toFloat(), breathe, Offset.Zero)
+        translate(px + recoil, feet + 2f * dsc)
+        scale(flip, breathe, Offset.Zero)
     }) {
         drawImage(
             img,
@@ -463,7 +465,6 @@ private fun DrawScope.drawFighter(f: Fighter, img: ImageBitmap, s: Float, ground
             srcSize = IntSize(ATLAS_CELL, ATLAS_CELL),
             dstOffset = IntOffset((-ds / 2f).roundToInt(), (-ds).roundToInt()),
             dstSize = IntSize(ds.roundToInt(), ds.roundToInt()),
-            colorFilter = if (f.flash > 0f) ColorFilter.tint(Color.White.copy(alpha = 0.65f), BlendMode.SrcAtop) else null,
             filterQuality = FilterQuality.Medium
         )
     }
