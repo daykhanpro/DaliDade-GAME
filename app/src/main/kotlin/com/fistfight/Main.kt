@@ -118,8 +118,12 @@ class MainActivity : ComponentActivity() {
             systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
             hide(WindowInsetsCompat.Type.systemBars())
         }
+        Snd.init(this)
         setContent { App() }
     }
+
+    override fun onPause() { super.onPause(); Snd.pause() }
+    override fun onResume() { super.onResume(); Snd.resume() }
 }
 
 class Assets(
@@ -147,6 +151,7 @@ fun App() {
             } else {
                 var pick by remember { mutableStateOf<Boolean?>(null) } // true = Däli Däde
                 val choice = pick
+                LaunchedEffect(choice) { Snd.music(if (choice == null) "menu_music" else "fight_music") }
                 if (choice == null) IntroScreen(a) { pick = it }
                 else FightScreen(a, choice) { pick = null }
             }
@@ -220,12 +225,12 @@ fun IntroScreen(a: Assets, onPick: (Boolean) -> Unit) {
             horizontalArrangement = Arrangement.spacedBy(28.dp)
         ) {
             Button(
-                onClick = { onPick(false) },
+                onClick = { Snd.play("start"); onPick(false) },
                 colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF111111), contentColor = Color.White),
                 border = BorderStroke(2.dp, Color.White), shape = RoundedCornerShape(50)
             ) { Text("AÝDAÝÖZÜŇ", fontWeight = FontWeight.Bold) }
             Button(
-                onClick = { onPick(true) },
+                onClick = { Snd.play("start"); onPick(true) },
                 colors = ButtonDefaults.buttonColors(containerColor = Color.White, contentColor = Color.Black),
                 border = BorderStroke(2.dp, Color(0xFF111111)), shape = RoundedCornerShape(50)
             ) { Text("DÄLI DÄDE", fontWeight = FontWeight.Bold) }
@@ -246,7 +251,7 @@ fun FightScreen(a: Assets, asDali: Boolean, onExit: () -> Unit) {
                 if (asDali) Specs.dali else Specs.ayday,
                 if (asDali) Specs.ayday else Specs.dali,
                 WORLD_H * wPx / hPx
-            )
+            ).also { it.sfx = { n -> Snd.play(n) } }
         }
         var tick by remember { mutableIntStateOf(0) }
         var paused by remember { mutableStateOf(false) }
@@ -294,7 +299,7 @@ fun FightScreen(a: Assets, asDali: Boolean, onExit: () -> Unit) {
                     }
                 }
                 OutlinedButton(
-                    onClick = { paused = true; releaseInput(game) },
+                    onClick = { Snd.play("click"); paused = true; releaseInput(game) },
                     modifier = Modifier.align(Alignment.TopCenter).padding(top = 40.dp),
                     contentPadding = PaddingValues(horizontal = 14.dp, vertical = 0.dp),
                     colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.White.copy(alpha = 0.8f))
@@ -334,8 +339,8 @@ private fun Overlay(
                 if (sub.isNotEmpty()) Text(sub, color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold)
                 Spacer(Modifier.height(16.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                    Button(onClick = onPrimary) { Text(primary, fontWeight = FontWeight.Bold) }
-                    OutlinedButton(onClick = onSecondary) { Text(secondary) }
+                    Button(onClick = { Snd.play("click"); onPrimary() }) { Text(primary, fontWeight = FontWeight.Bold) }
+                    OutlinedButton(onClick = { Snd.play("click"); onSecondary() }) { Text(secondary) }
                 }
             }
         }
