@@ -148,6 +148,9 @@ class Game(playerSpec: Spec, aiSpec: Spec, val worldW: Float) {
     var round = 1; var pWins = 0; var eWins = 0
     var timer = 60f
     var shake = 0f; var hitStop = 0f; var slowT = 0f
+    /** Ses wakasy: "punch", "kick", "ko" we ş.m. (UI tarapy çalýar) */
+    var sfx: (String) -> Unit = {}
+    private var sndRound = false; private var sndFight = false
     private var endTitle = ""; private var endWinner = ""
 
     init { startRound() }
@@ -156,6 +159,7 @@ class Game(playerSpec: Spec, aiSpec: Spec, val worldW: Float) {
         p.reset(worldW / 2f - 340f, 1); e.reset(worldW / 2f + 340f, -1)
         timer = 60f; phase = Phase.Start; bannerT = 0f; fx.clear()
         aiThink = 0.6f; aiBlockT = 0f; aiSeen = false
+        sndRound = false; sndFight = false
     }
 
     fun bannerText(): String = when (phase) {
@@ -178,6 +182,8 @@ class Game(playerSpec: Spec, aiSpec: Spec, val worldW: Float) {
         when (phase) {
             Phase.Start -> {
                 step(p, e, Ctl(), dt); step(e, p, Ctl(), dt)
+                if (!sndRound) { sndRound = true; sfx("round") }
+                if (!sndFight && bannerT >= 1.1f) { sndFight = true; sfx("fight") }
                 if (bannerT > 2.0f) { phase = Phase.Fight; bannerT = 0f }
             }
             Phase.Fight -> {
@@ -196,7 +202,7 @@ class Game(playerSpec: Spec, aiSpec: Spec, val worldW: Float) {
                 if (phase == Phase.End) {
                     if (bannerT > 1.3f) {
                         val w = winner()
-                        if (w != null && w.st != St.Win && w.st != St.Down && w.hp > 0f) { w.st = St.Win; w.t = 0f; w.vx = 0f }
+                        if (w != null && w.st != St.Win && w.st != St.Down && w.hp > 0f) { w.st = St.Win; w.t = 0f; w.vx = 0f; sfx(if (w === p) "win" else "lose") }
                     }
                     if (bannerT > 3.6f) {
                         if (pWins >= 2 || eWins >= 2) phase = Phase.Over else { round++; startRound() }
@@ -218,7 +224,7 @@ class Game(playerSpec: Spec, aiSpec: Spec, val worldW: Float) {
         phase = Phase.End; bannerT = 0f
         val ko = p.hp <= 0f || e.hp <= 0f
         endTitle = if (ko) "K.O.!" else "WAGT GEÇDI"
-        if (ko) { slowT = 0.9f; shake = 20f }
+        if (ko) { slowT = 0.9f; shake = 20f; sfx("ko") } else sfx("timeup")
         val w = winner()
         if (w == null) endWinner = "DÖWÜŞIK!"
         else {
@@ -295,7 +301,8 @@ class Game(playerSpec: Spec, aiSpec: Spec, val worldW: Float) {
         if (f.y > 0f || f.vy > 0f) {
             f.vy -= GRAV * dt; f.y += f.vy * dt
             if (f.y <= 0f) {
-                if (f.vy < -600f) dust(f.x, 0f)
+                if (f.vy < -600f) { dust(f.x, 0f); if (f.st != St.Down) sfx("land") }
+                if (f.st == St.Down) sfx("fall")
                 f.y = 0f; f.vy = 0f; f.airAtk = false
                 if (f.st == St.Stand) f.landT = 0.1f
             }
@@ -308,16 +315,16 @@ class Game(playerSpec: Spec, aiSpec: Spec, val worldW: Float) {
                     f.guard = c.block; f.crouch = c.crouch && !c.block
                     val free = !f.guard && !f.crouch && f.landT <= 0f
                     f.vx = if (free) c.mx * WALK else 0f
-                    if (c.jump && free) { f.vy = JUMP; f.vx = c.mx * WALK * 1.15f; dust(f.x, 0f) }
+                    if (c.jump && free) { f.vy = JUMP; f.vx = c.mx * WALK * 1.15f; dust(f.x, 0f); sfx("jump") }
                     else if (c.wantsAtk() && !f.guard) {
                         val a = if (c.strong) f.spec.strong else if (c.kick) f.spec.kick else f.spec.jab
                         f.st = St.Attack; f.t = 0f; f.atk = a; f.hitDone = false; f.vx = 0f
-                        f.crouch = false; c.clearAtk()
+                        f.crouch = false; c.clearAtk(); sfx("swing")
                     }
                 } else {
                     f.guard = false; f.crouch = false
                     f.vx += (c.mx * WALK - f.vx) * min(1f, 4f * dt)
-                    if (c.wantsAtk() && !f.airAtk) { f.airAtk = true; f.hitDone = false; c.clearAtk() }
+                    if (c.wantsAtk() && !f.airAtk) { f.airAtk = true; f.hitDone = false; c.clearAtk(); sfx("swing") }
                 }
             }
             St.Attack -> {
@@ -333,7 +340,7 @@ class Game(playerSpec: Spec, aiSpec: Spec, val worldW: Float) {
             St.Down -> {
                 f.t += dt; f.vx /= (1f + 6f * dt)
                 val lie = if (f.hp <= 0f) 1e9f else 0.55f
-                if (f.t >= FALL_T + lie + GET_T) { f.st = St.Stand; f.t = 0f; f.invuln = 0.4f }
+                if (f.t >= FALL_T + lie + GET_T) { f.st = St.Stand; f.t = 0f; f.invuln = 0.4f; sfx("getup") }
             }
             St.Win -> { f.t += dt; f.vx = 0f }
         }
@@ -377,6 +384,7 @@ class Game(playerSpec: Spec, aiSpec: Spec, val worldW: Float) {
         if (blocked) {
             d.hp -= dmg * 0.12f; d.vx = a.face * kb * 0.7f; d.flash = 0.05f
             burst(cx, cy, false, true); hitStop = 0.04f; shake = max(shake, 4f)
+            sfx("block")
             text(cx, cy + 90f, "GORAG", false)
         } else {
             d.hp -= dmg; d.flash = 0.12f
@@ -388,6 +396,7 @@ class Game(playerSpec: Spec, aiSpec: Spec, val worldW: Float) {
                 d.st = St.Hit; d.t = 0f; d.stun = stun; d.vx = a.face * kb
             }
             burst(cx, cy, big, false)
+            sfx(if (at == null) "punch" else if (at === a.spec.strong) "strong" else if (at === a.spec.kick) "kick" else "punch")
             text(cx, cy + 110f, "-" + dmg.toInt(), big)
             hitStop = if (big) 0.10f else 0.055f
             shake = max(shake, if (big) 22f else 9f)
